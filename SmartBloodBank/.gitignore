@@ -1,0 +1,6 @@
+build/
+external/
+*.o
+*.db
+test_engine
+bloodbank_web

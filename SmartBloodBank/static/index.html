@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Blood Bank</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4f2;color:#292d38;font-family:Arial,sans-serif;line-height:1.5}
+header{background:#301c25;color:#fff;padding:24px 5%;display:flex;align-items:center;justify-content:space-between;gap:15px}
+h1{font-size:24px;margin:0}header small{color:#e6cbd2}main{max-width:1200px;margin:auto;padding:26px}
+.notice{border-left:4px solid #9e495c;padding:12px 16px;background:#fceef0;border-radius:5px;color:#713a48;margin-bottom:24px}
+h2{font-size:20px;margin:0 0 15px}h3{margin:0 0 14px;font-size:16px}
+.stock{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:22px}.tile{background:white;border:1px solid #e7dde0;border-radius:12px;padding:14px}
+.tile span{color:#9b3450;font-size:19px;font-weight:700}.tile strong{display:block;font-size:25px;margin-top:7px}.tile small{color:#73727a}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}.panel{padding:20px;border-radius:13px;background:#fff;border:1px solid #e8e3e5;margin-bottom:18px;overflow:auto}
+label{display:block;font-size:13px;color:#666;margin:6px 0}input,select,button{font:inherit;padding:9px;border:1px solid #d4cdd2;border-radius:7px;background:#fff;color:inherit;max-width:100%}
+input{width:105px}button{background:#9c3750;border-color:#9c3750;color:#fff;font-weight:bold;cursor:pointer}button:hover{background:#79283d}.secondary{background:#fff;color:#873047;border-color:#d3aab5}.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:15px}.meta{color:#666;font-size:13px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}td,th{padding:9px 7px;border-bottom:1px solid #f0e9eb}th{color:#72646b;font-weight:600}
+.matrix td,.matrix th{text-align:center;padding:8px 2px}.yes{background:#d8f1e4;color:#196641}.no{color:#aaa;background:#f7f5f5}
+#message{min-height:25px;color:#7e2941;font-weight:bold;margin:0 0 10px}#day{white-space:nowrap}.expired{color:#a12528;font-weight:bold}.soon{color:#a35b19}
+@media(max-width:900px){.stock{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1fr}}@media(max-width:480px){main{padding:14px}.stock{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header><div><h1>Smart Blood Bank</h1><small>Quản lý kho máu mô phỏng</small></div><div id="day">Ngày 0</div></header>
+<main>
+<div class="notice">Dữ liệu giả lập phục vụ đồ án. Không sử dụng để quyết định truyền máu hoặc cấp cứu thực tế. Kho chỉ mô phỏng hồng cầu.</div>
+<h2>Tồn kho hồng cầu khả dụng</h2><div class="stock" id="stock"></div>
+<div id="message" aria-live="polite"></div>
+<div class="grid">
+<section><div class="panel"><h2>Nhập kho</h2>
+<form id="bagForm" class="row"><div><label for="bagGroup">Nhóm máu</label><select id="bagGroup"></select></div><div><label for="expiry">Ngày đến hạn (giả lập)</label><input id="expiry" type="number" min="1" max="365" value="10" required></div><button>Thêm túi</button></form>
+<div class="row"><button id="advance" class="secondary">Tiến 1 ngày</button><button id="discard" class="secondary">Loại túi hết hạn</button></div>
+<h3>Danh sách túi máu</h3><table><thead><tr><th>Mã</th><th>Nhóm</th><th>Ngày hết hạn</th><th>Trạng thái</th></tr></thead><tbody id="bags"></tbody></table></div></section>
+<section><div class="panel"><h2>Yêu cầu mô phỏng</h2>
+<form id="requestForm" class="row"><div><label for="reqGroup">Nhóm máu</label><select id="reqGroup"></select></div><div><label for="priority">Ưu tiên giả lập</label><select id="priority"><option value="1">1 - Thấp</option><option value="2">2 - Vừa</option><option value="3">3 - Cao</option></select></div><div><label for="units">Số túi</label><input id="units" type="number" min="1" max="100" value="1" required></div><button>Thêm yêu cầu</button></form>
+<table><thead><tr><th>Mã</th><th>Nhóm</th><th>Ưu tiên</th><th>Số túi</th></tr></thead><tbody id="requests"></tbody></table>
+<p class="meta">Ưu tiên cao trước; nếu bằng nhau xử lý yêu cầu đến trước.</p><button id="process">Mô phỏng phân bổ tiếp theo</button></div>
+<div class="panel"><div class="row"><h2>Ma trận tương thích</h2><select id="component" aria-label="Chế phẩm"><option value="0">Hồng cầu</option><option value="1">Huyết tương</option></select></div><div class="meta">Hàng: người cho · Cột: người nhận</div><div id="matrix"></div></div></section>
+</div></main>
+<script>
+const names=['O-','A-','B-','AB-','O+','A+','B+','AB+'];
+const el=id=>document.getElementById(id);
+for(const id of ['bagGroup','reqGroup']) names.forEach((name,i)=>el(id).add(new Option(name,i)));
+async function api(path,method='GET'){const response=await fetch(path,{method});if(!response.ok)throw Error('Không xử lý được yêu cầu');return response.json()}
+async function load(){
+ const x=await api('/api/state');el('day').textContent='Ngày mô phỏng '+x.day;
+ el('stock').innerHTML=x.counts.map((count,i)=>'<div class="tile"><span>'+names[i]+'</span><strong>'+count+'</strong><small>túi khả dụng</small></div>').join('');
+ el('bags').innerHTML=x.bags.length?x.bags.map(b=>{const left=b.expiry-x.day;return '<tr><td>BB-'+b.id+'</td><td>'+names[b.group]+'</td><td>'+b.expiry+'</td><td class="'+(left<=0?'expired':left<=3?'soon':'')+'">'+(left<=0?'Hết hạn':left<=3?'Còn '+left+' ngày':'Khả dụng')+'</td></tr>'}).join(''):'<tr><td colspan="4">Kho trống</td></tr>';
+ el('requests').innerHTML=x.requests.length?x.requests.map(r=>'<tr><td>YC-'+r.id+'</td><td>'+names[r.group]+'</td><td>'+r.priority+'</td><td>'+r.units+'</td></tr>').join(''):'<tr><td colspan="4">Không có yêu cầu</td></tr>';
+}
+async function matrix(){
+ const m=await api('/api/matrix/'+el('component').value);el('matrix').innerHTML='<table class="matrix"><thead><tr><th>Cho / nhận</th>'+names.map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+m.map((row,i)=>'<tr><th>'+names[i]+'</th>'+row.map(v=>'<td class="'+(v?'yes':'no')+'">'+(v?'✓':'–')+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+async function action(path,message){try{const x=await api(path,'POST');await load();el('message').textContent=typeof message==='function'?message(x):message}catch(e){el('message').textContent=e.message}}
+el('bagForm').onsubmit=e=>{e.preventDefault();action('/api/bags/'+el('bagGroup').value+'/'+el('expiry').value,x=>'Đã thêm BB-'+x.id)};
+el('requestForm').onsubmit=e=>{e.preventDefault();action('/api/requests/'+el('reqGroup').value+'/'+el('priority').value+'/'+el('units').value,x=>'Đã thêm YC-'+x.id)};
+el('advance').onclick=()=>action('/api/advance','Đã chuyển ngày mô phỏng');
+el('discard').onclick=()=>action('/api/discard',x=>'Đã loại '+x.discarded+' túi hết hạn');
+el('process').onclick=()=>action('/api/process',x=>x.status==='fulfilled'?'YC-'+x.requestId+' được phân bổ mô phỏng: '+x.bags.map(i=>'BB-'+i).join(', '):x.status==='insufficient'?'YC-'+x.requestId+' chưa đủ túi, giữ nguyên hàng đợi.':'Không có yêu cầu.');
+el('component').onchange=()=>matrix().catch(e=>el('message').textContent=e.message);
+Promise.all([load(),matrix()]).catch(e=>el('message').textContent='Không kết nối được máy chủ C++.');
+</script>
+</body></html>
