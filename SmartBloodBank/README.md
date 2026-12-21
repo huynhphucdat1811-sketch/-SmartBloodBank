@@ -71,3 +71,4 @@ git commit -m "Implement blood compatibility module"
 git push -u origin feature/blood
 ```
 Tạo Pull Request về main. Không push trực tiếp lên main sau khi khởi tạo.
+ddfhdifhkddfjdhfk
